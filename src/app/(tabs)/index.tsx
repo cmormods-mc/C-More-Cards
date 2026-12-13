@@ -31,7 +31,9 @@ export default function ScanScreen() {
   useEffect(() => {
     loadCards(app.games).then(({ cards, errors }) => {
       setCards(cards);
-      setIndexNote(errors[0] ?? (cards.length ? `${cards.length.toLocaleString()} cards loaded` : 'No card data yet'));
+      // A game whose list isn't published yet (e.g. only Riftbound built so
+      // far) shouldn't hide the cards that did load.
+      setIndexNote(cards.length ? `${cards.length.toLocaleString()} cards loaded` : errors[0] ?? 'No card data yet');
     });
   }, [app.games]);
 

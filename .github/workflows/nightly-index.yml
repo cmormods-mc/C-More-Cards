@@ -5,6 +5,16 @@ on:
   schedule:
     - cron: '7 21 * * *'
   workflow_dispatch:
+    inputs:
+      game:
+        description: Which game to build (the nightly schedule always builds all)
+        type: choice
+        default: riftbound
+        options:
+          - riftbound
+          - pokemon
+          - magic
+          - all
 
 permissions:
   contents: read
@@ -38,7 +48,15 @@ jobs:
           key: hash-cache-${{ github.run_id }}
           restore-keys: hash-cache-
 
-      - run: npx tsx scripts/build-index.ts --force
+      - name: Build index
+        env:
+          GAME: ${{ github.event.inputs.game || 'all' }}
+        run: |
+          if [ "$GAME" = "all" ]; then
+            npx tsx scripts/build-index.ts --force
+          else
+            npx tsx scripts/build-index.ts --force --game "$GAME"
+          fi
 
       # Saved even when the build fails or times out, so progress carries over.
       - if: always()

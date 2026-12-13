@@ -65,7 +65,10 @@ and the next run continues where it stopped.
 
 1. In the repo's **Settings › Pages**, set **Source** to **GitHub Actions**.
    (Pages on a private repo needs a paid GitHub plan.)
-2. Run **Actions › Nightly card index › Run workflow** once.
+2. Run **Actions › Nightly card index › Run workflow** once. The manual run
+   defaults to Riftbound only, which finishes in minutes; pick `all` to build
+   every game. Each run publishes only what it built, so a single-game run
+   replaces the other games' files until the next nightly (all-games) run.
 3. `app.json` already points `expo.extra.indexBaseUrl` at
    `https://cmormods-mc.github.io/C-More-Cards`. Change it if you host the
    files elsewhere.
@@ -76,7 +79,21 @@ Try the builder locally with a small sample:
 npm run build-index -- --game riftbound --max-groups 1 --force
 ```
 
-Check tcgcsv.com's terms before charging for the app.
+### Where the data comes from
+
+- **Card list:** TCGplayer's catalog for each game, as mirrored by tcgcsv.com.
+  A product counts as a single card when TCGplayer lists a collector number for
+  it, so promos and alternate printings are included as TCGplayer lists them.
+  This is not Riot's or any publisher's official card database.
+- **Price:** TCGplayer **Market Price** for each printing (Normal, Foil and so
+  on), which TCGplayer calculates from recent completed sales on its
+  marketplace. Individual sold listings, eBay sales and per-condition prices
+  are not pulled yet.
+- **Images:** TCGplayer product images, used for matching and display.
+
+Check tcgcsv.com's terms before charging for the app. For a public release
+that shows Riftbound cards, Riot's developer policy requires an approved Riot
+API key and Riftbound art from the Riot API rather than other sources.
 
 ## Project layout
 
