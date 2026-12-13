@@ -9,9 +9,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../components/ui';
 import { loadCards } from '../../data/catalog';
 import type { CardRecord } from '../../data/types';
-import { hashPhoto } from '../../recognition/capture';
+import { readPhoto } from '../../recognition/capture';
 import { frameInPhoto, guideFrameInView } from '../../recognition/frame';
-import { findMatches } from '../../recognition/match';
+import { MAX_SEARCH_DISTANCE, searchPhoto } from '../../recognition/search';
 import { formatUsd } from '../../pricing/tiers';
 import { FREE_SCANS_PER_DAY, useAppState } from '../../state/AppState';
 import { colors, radius, type } from '../../theme';
@@ -62,8 +62,13 @@ export default function ScanScreen() {
     try {
       const photo = await camera.current.takePictureAsync({ quality: 0.7 });
       const rect = frameInPhoto(view, { width: photo.width, height: photo.height }, frame);
-      const hash = await hashPhoto(photo.uri, photo.width, photo.height, rect);
-      const matches = findMatches(hash, cards);
+      const framed = await readPhoto(photo.uri, photo.width, photo.height, rect);
+      const started = Date.now();
+      const closest = searchPhoto(framed, cards, 4, Infinity);
+      if (__DEV__) {
+        console.log(`[scan] ${cards.length} cards, ${Date.now() - started} ms, closest: ${closest.map((m) => `${m.card.name} (${m.distance})`).join(' | ')}`);
+      }
+      const matches = closest.filter((m) => m.distance <= MAX_SEARCH_DISTANCE);
       if (!matches.length) {
         setStatus('nomatch');
         return;

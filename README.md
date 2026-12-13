@@ -31,7 +31,8 @@ npm test              # tiers, hashing, matching, tcgcsv parsing, frame mapping
 2. Tapping the frame takes a photo, crops it to the frame
    (`src/recognition/frame.ts`) and shrinks it to a 68×64 grayscale grid.
 3. A 256-bit difference hash ("dHash") of that grid is compared against every
-   card's hash in the downloaded index (`src/recognition/match.ts`).
+   card's hash in the downloaded index (`src/recognition/search.ts`),
+   trying many small shifts, sizes and tilts so the card needn't be lined up exactly.
 4. The closest card opens the reveal screen. Its price sets the tier:
 
    | Tier | Market price | Reveal |
@@ -130,8 +131,8 @@ tests/                   node:test unit tests
   local Expo native module wrapping Meta's Wearables Device Access Toolkit
   (iOS and Android SDKs). Publishing glasses apps is currently limited to
   Meta's partners.
-- **Match tuning.** `MAX_MATCH_DISTANCE` in `src/recognition/match.ts` is a
-  starting guess. Tune it with real photos; look-alike variants (reverse
+- **Match tuning.** `MAX_SEARCH_DISTANCE` in `src/recognition/search.ts` comes
+  from simulated photos. Tune it with real photos; look-alike variants (reverse
   holos, alternate arts) may need the card number read as a second check.
 - **Price history.** The collection shows today's value only.
 - **Fonts.** The design uses Space Grotesk and Inter; the app uses the system

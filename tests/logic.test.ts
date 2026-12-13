@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tierFor } from '../src/pricing/tiers';
 import { dhashFromGray, hammingDistance, HASH_BITS, SAMPLE_W, SAMPLE_H } from '../src/recognition/dhash';
-import { findMatches } from '../src/recognition/match';
 import { findCategoryId, isSingleCard, toCardRecords, type TcgcsvProduct } from '../src/data/tcgcsv';
 import { bestPrice, type CardRecord } from '../src/data/types';
 import { frameInPhoto, guideFrameInView } from '../src/recognition/frame';
@@ -54,19 +53,6 @@ test('dHash separates different cards', () => {
   const a = dhashFromGray(fakeCard(3), SAMPLE_W, SAMPLE_H);
   const b = dhashFromGray(fakeCard(9001), SAMPLE_W, SAMPLE_H);
   assert.ok(hammingDistance(a, b) > 60, 'different art should be far apart');
-});
-
-test('findMatches returns the closest card first and drops far ones', () => {
-  const card = (id: number, seed: number): CardRecord => ({
-    id, game: 'pokemon', name: `Card ${id}`, set: 'Test', number: String(id), rarity: null,
-    imageUrl: '', url: '', prices: { Normal: id }, hash: dhashFromGray(fakeCard(seed), SAMPLE_W, SAMPLE_H),
-  });
-  const cards = [card(1, 100), card(2, 200), card(3, 300)];
-  const photo = dhashFromGray(fakeCard(200, 15, 5), SAMPLE_W, SAMPLE_H);
-  const matches = findMatches(photo, cards);
-  assert.equal(matches[0].card.id, 2);
-  assert.ok(matches[0].confidence > 0.85);
-  assert.ok(matches.every((m) => m.card.id === 2 || m.distance > matches[0].distance));
 });
 
 test('tcgcsv parsing keeps singles, joins prices and finds categories', () => {

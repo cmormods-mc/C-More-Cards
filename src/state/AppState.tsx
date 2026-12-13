@@ -5,7 +5,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { bestPrice, type CardRecord, type GameKey } from '../data/types';
-import type { Match } from '../recognition/match';
+import type { Match } from '../recognition/search';
 
 export const FREE_SCANS_PER_DAY = 5;
 
