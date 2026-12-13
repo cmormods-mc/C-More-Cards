@@ -60,6 +60,8 @@ interface AppState extends Persisted {
   startSession: () => void;
   endSession: () => void;
   logToSession: (card: CardRecord) => void;
+  /** The user picked a different printing on the reveal screen: fix the Show Mode log to match. */
+  correctLastScan: (card: CardRecord) => void;
   buyDayPass: () => void;
   setPlan: (plan: Plan) => void;
   update: (patch: Partial<Persisted>) => void;
@@ -120,6 +122,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       endSession: () => setSession(null),
       logToSession: (card) =>
         setSession((s) => (s ? { ...s, scans: [{ card, price: bestPrice(card), at: Date.now() }, ...s.scans] } : s)),
+      correctLastScan: (card) =>
+        setSession((s) => {
+          if (!s || !s.scans.length) return s;
+          const [last, ...rest] = s.scans;
+          return { ...s, scans: [{ ...last, card, price: bestPrice(card) }, ...rest] };
+        }),
       // Payments are not wired up yet: these only flip local state so the
       // flow can be tried. Replace with your store / web checkout integration.
       buyDayPass: () => update({ dayPassUntil: Date.now() + 24 * 60 * 60 * 1000 }),

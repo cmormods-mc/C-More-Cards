@@ -11,6 +11,7 @@ import { Icon } from '../../components/Icon';
 import { Button, CardArt, IconButton, Pill } from '../../components/ui';
 import { bestPrice, type CardRecord } from '../../data/types';
 import { formatUsd, tierFor } from '../../pricing/tiers';
+import { closePrintings, printingLabel } from '../../recognition/printings';
 import { useAppState } from '../../state/AppState';
 import { colors } from '../../theme';
 
@@ -77,7 +78,12 @@ export default function RevealScreen() {
     }
   }, [tier.key, motion, burst]);
 
-  const alternatives = useMemo(() => app.lastMatches.filter((m) => m.card.id !== card?.id), [app.lastMatches, card?.id]);
+  const printings = useMemo(() => closePrintings(app.lastMatches), [app.lastMatches]);
+  // "Not this card?" lists the other matches that aren't already offered as printings.
+  const alternatives = useMemo(
+    () => app.lastMatches.filter((m) => m.card.id !== card?.id && !(printings.length > 1 && printings.includes(m))),
+    [app.lastMatches, card?.id, printings],
+  );
 
   if (!card) {
     return (
@@ -140,6 +146,34 @@ export default function RevealScreen() {
           </Text>
           <Text style={styles.name} accessibilityRole="header">{card.name}</Text>
           <Text style={styles.set}>{[card.set, card.number, card.rarity].filter(Boolean).join(' · ')}</Text>
+          {printings.length > 1 ? (
+            <View style={styles.printings} accessibilityRole="radiogroup" accessibilityLabel="Which printing is it?">
+              <Text style={styles.printingsTitle}>Which printing is it?</Text>
+              {printings.map((p) => {
+                const selected = p.card.id === card.id;
+                const price = bestPrice(p.card);
+                return (
+                  <Pressable
+                    key={p.card.id}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: selected }}
+                    onPress={() => {
+                      if (selected) return;
+                      app.correctLastScan(p.card);
+                      router.replace(`/reveal/${p.card.id}`);
+                    }}
+                    style={[styles.printing, selected && { borderColor: tier.key === 'bulk' ? colors.textSoft : tier.color }]}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: colors.text, fontWeight: '600' }}>{printingLabel(p.card.name)}</Text>
+                      <Text style={{ color: colors.textMuted, fontSize: 12 }}>{[p.card.set, p.card.number].filter(Boolean).join(' · ')}</Text>
+                    </View>
+                    <Text style={{ color: colors.text, fontWeight: '700' }}>{price == null ? '—' : formatUsd(price)}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
           <View style={styles.matchRow}>
             <View style={styles.matchChip}>
               <Icon name="check" size={14} color={colors.positive} />
@@ -200,6 +234,9 @@ const styles = StyleSheet.create({
   name: { marginTop: 18, fontSize: 22, fontWeight: '700', color: colors.text, textAlign: 'center' },
   set: { marginTop: 4, fontSize: 14, color: colors.textSoft, textAlign: 'center' },
   matchRow: { marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  printings: { marginTop: 16, alignSelf: 'stretch', gap: 8 },
+  printingsTitle: { color: colors.textSoft, fontSize: 13, fontWeight: '700', textAlign: 'center' },
+  printing: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 14, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.border },
   matchChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.surfaceRaised },
   matchText: { color: colors.text, fontSize: 13, fontWeight: '600' },
   link: { fontSize: 13, fontWeight: '600' },

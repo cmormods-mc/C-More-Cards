@@ -43,7 +43,7 @@ Docs: https://docs.expo.dev/eas/index.md
 ## This project: C-More Cards
 
 - Trading card price scanner for Pokémon, Magic: The Gathering and Riftbound. See README.md.
-- Pure logic (no React Native imports) lives in `src/recognition/dhash.ts`, `search.ts`, `frame.ts`, `src/data/tcgcsv.ts`, `src/data/types.ts` and `src/pricing/tiers.ts`, so it runs in Node tests and in the index builder. Keep it that way.
+- Pure logic (no React Native imports) lives in `src/recognition/dhash.ts`, `search.ts`, `printings.ts`, `frame.ts`, `src/data/tcgcsv.ts`, `src/data/types.ts` and `src/pricing/tiers.ts`, so it runs in Node tests and in the index builder. Keep it that way.
 - The phone and `scripts/build-index.ts` must hash images the same way (resize to SAMPLE_W x SAMPLE_H, grayscale, `dhashFromGray`). `tests/pipeline.test.ts` guards this.
 - Never call tcgcsv.com from the app. Only the nightly builder talks to it (custom User-Agent, ~100 ms between requests, once a day).
 - Run `npm run typecheck` and `npm test` before declaring a task done.

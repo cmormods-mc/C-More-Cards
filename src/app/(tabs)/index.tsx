@@ -12,6 +12,7 @@ import type { CardRecord } from '../../data/types';
 import { readPhoto } from '../../recognition/capture';
 import { frameInPhoto, guideFrameInView } from '../../recognition/frame';
 import { MAX_SEARCH_DISTANCE, searchPhoto } from '../../recognition/search';
+import { closePrintings } from '../../recognition/printings';
 import { formatUsd } from '../../pricing/tiers';
 import { FREE_SCANS_PER_DAY, useAppState } from '../../state/AppState';
 import { colors, radius, type } from '../../theme';
@@ -64,15 +65,19 @@ export default function ScanScreen() {
       const rect = frameInPhoto(view, { width: photo.width, height: photo.height }, frame);
       const framed = await readPhoto(photo.uri, photo.width, photo.height, rect);
       const started = Date.now();
-      const closest = searchPhoto(framed, cards, 4, Infinity);
+      // Ask for a few extra so other printings of the best card are included.
+      const closest = searchPhoto(framed, cards, 12, Infinity);
       if (__DEV__) {
-        console.log(`[scan] ${cards.length} cards, ${Date.now() - started} ms, closest: ${closest.map((m) => `${m.card.name} (${m.distance})`).join(' | ')}`);
+        console.log(`[scan] ${cards.length} cards, ${Date.now() - started} ms, closest: ${closest.slice(0, 4).map((m) => `${m.card.name} (${m.distance})`).join(' | ')}`);
       }
-      const matches = closest.filter((m) => m.distance <= MAX_SEARCH_DISTANCE);
-      if (!matches.length) {
+      if (!closest.length || closest[0].distance > MAX_SEARCH_DISTANCE) {
         setStatus('nomatch');
         return;
       }
+      // Best match and its close printings first, then other accepted matches.
+      const printings = closePrintings(closest);
+      const others = closest.filter((m) => m.distance <= MAX_SEARCH_DISTANCE && !printings.includes(m)).slice(0, 3);
+      const matches = [...printings, ...others];
       app.setLastMatches(matches);
       if (app.session) app.logToSession(matches[0].card);
       setStatus('idle');
