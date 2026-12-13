@@ -13,7 +13,7 @@
 // tcgcsv.com rules followed here: custom User-Agent, ~100 ms between
 // requests, skip the sync when last-updated.txt hasn't changed.
 
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -96,6 +96,7 @@ async function main() {
   const history: PriceHistory = existsSync(HISTORY_FILE) ? JSON.parse(await readFile(HISTORY_FILE, 'utf8')) : {};
   const today = dayNumber(sourceUpdatedAt) || dayNumber(new Date().toISOString());
   const categories = await getResults<TcgcsvCategory>(`${BASE}/tcgplayer/categories`);
+  const stats: Record<string, { cards: number; matchable: number; priced: number; sets: Record<string, number> }> = {};
 
   for (const game of GAMES) {
     if (onlyGame && game.key !== onlyGame) continue;
@@ -152,6 +153,29 @@ async function main() {
     await writeFile(path.join(OUT_DIR, `${game.key}.json`), JSON.stringify(index));
     await writeFile(CACHE_FILE, JSON.stringify(cache));
     console.log(`${game.label}: ${cards.length} cards, ${hashed} new images hashed.`);
+
+    const bySet = new Map<string, number>();
+    for (const card of cards) bySet.set(card.set, (bySet.get(card.set) ?? 0) + 1);
+    stats[game.key] = {
+      cards: cards.length,
+      matchable: cards.filter((c) => c.hash).length,
+      priced: cards.filter((c) => Object.keys(c.prices).length).length,
+      sets: Object.fromEntries([...bySet].sort((a, b) => b[1] - a[1])),
+    };
+  }
+
+  // A small summary next to the index files, and on the workflow run page.
+  await writeFile(path.join(OUT_DIR, 'stats.json'), JSON.stringify({ sourceUpdatedAt, games: stats }, null, 2));
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    const lines = ['## Card index', '', '| Game | Cards | Matchable (image hashed) | With a price | Sets |', '| --- | --- | --- | --- | --- |'];
+    for (const [game, s] of Object.entries(stats)) {
+      lines.push(`| ${game} | ${s.cards} | ${s.matchable} | ${s.priced} | ${Object.keys(s.sets).length} |`);
+    }
+    for (const [game, s] of Object.entries(stats)) {
+      lines.push('', `### ${game} by set`, '', '| Set | Cards |', '| --- | --- |');
+      for (const [set, n] of Object.entries(s.sets)) lines.push(`| ${set} | ${n} |`);
+    }
+    await appendFile(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
   }
 
   await writeFile(stampFile, sourceUpdatedAt + '\n');
