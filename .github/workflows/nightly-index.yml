@@ -1,0 +1,63 @@
+name: Nightly card index
+
+# tcgcsv.com refreshes around 20:00 UTC; build an hour later.
+on:
+  schedule:
+    - cron: '7 21 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: nightly-index
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # The first run hashes every card image (Magic alone has tens of
+    # thousands); later runs only hash new cards and finish in minutes.
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # Image hashes are cached between runs so only new cards are downloaded.
+      - uses: actions/cache/restore@v4
+        with:
+          path: .cache
+          key: hash-cache-${{ github.run_id }}
+          restore-keys: hash-cache-
+
+      - run: npx tsx scripts/build-index.ts --force
+
+      # Saved even when the build fails or times out, so progress carries over.
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .cache
+          key: hash-cache-${{ github.run_id }}
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/index
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

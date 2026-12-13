@@ -1,0 +1,46 @@
+export type GameKey = 'pokemon' | 'magic' | 'riftbound';
+
+export interface GameConfig {
+  key: GameKey;
+  label: string;
+  /** Category name on TCGplayer / tcgcsv.com, matched case-insensitively. */
+  categoryName: string;
+}
+
+export const GAMES: readonly GameConfig[] = [
+  { key: 'pokemon', label: 'Pokémon', categoryName: 'Pokemon' },
+  { key: 'magic', label: 'Magic: The Gathering', categoryName: 'Magic' },
+  { key: 'riftbound', label: 'Riftbound', categoryName: 'Riftbound' },
+];
+
+/** One printing of one card, as shipped in the nightly index. */
+export interface CardRecord {
+  /** TCGplayer product id. */
+  id: number;
+  game: GameKey;
+  name: string;
+  set: string;
+  number: string | null;
+  rarity: string | null;
+  imageUrl: string;
+  /** TCGplayer product page, used for "See live listings". */
+  url: string;
+  /** 256-bit dHash, 64 hex characters. Empty when the image could not be hashed. */
+  hash: string;
+  /** Market price in USD by printing variant, e.g. { Normal: 0.45, Holofoil: 12.8 }. */
+  prices: Record<string, number>;
+}
+
+export interface GameIndex {
+  game: GameKey;
+  /** ISO timestamp of the tcgcsv build this index was made from. */
+  sourceUpdatedAt: string;
+  builtAt: string;
+  cards: CardRecord[];
+}
+
+/** The highest market price across a card's variants, or null when none is known. */
+export function bestPrice(card: Pick<CardRecord, 'prices'>): number | null {
+  const values = Object.values(card.prices).filter((v) => Number.isFinite(v));
+  return values.length ? Math.max(...values) : null;
+}
