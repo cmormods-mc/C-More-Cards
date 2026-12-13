@@ -6,6 +6,7 @@ import { findMatches } from '../src/recognition/match';
 import { findCategoryId, isSingleCard, toCardRecords, type TcgcsvProduct } from '../src/data/tcgcsv';
 import { bestPrice, type CardRecord } from '../src/data/types';
 import { frameInPhoto, guideFrameInView } from '../src/recognition/frame';
+import { dayNumber, KEEP_DAYS, recordPrices, trendFor, type PriceHistory } from '../src/data/history';
 
 // A deterministic fake "card art": blobs placed by a seed.
 function fakeCard(seed: number, brightness = 0, noise = 0): Uint8Array {
@@ -105,4 +106,21 @@ test('guide frame maps from the cover-scaled preview into the photo', () => {
   // Centered frame stays centered in the photo.
   assert.ok(Math.abs(rect.x + rect.width / 2 - 0.5) < 1e-9);
   assert.ok(Math.abs(rect.y + rect.height / 2 - 0.5) < 1e-9);
+});
+
+test('price history keeps 35 days and reports 7- and 30-day changes', () => {
+  const history: PriceHistory = {};
+  const start = dayNumber('2026-11-01');
+  for (let i = 0; i <= 40; i++) recordPrices(history, start + i, new Map([[7, 10 + i]]));
+  const today = start + 40;
+  assert.equal(history['7'].length, KEEP_DAYS);
+  assert.equal(history['7'][0][0], today - KEEP_DAYS + 1);
+  const trend = trendFor(history['7'], today);
+  assert.equal(trend.d7, Math.round(((50 - 43) / 43) * 1000) / 10);
+  assert.equal(trend.d30, Math.round(((50 - 20) / 20) * 1000) / 10);
+  // Too little history: no trend instead of a made-up number.
+  assert.deepEqual(trendFor([[today, 5]], today), { d7: null, d30: null });
+  // Re-recording the same day replaces, not duplicates.
+  recordPrices(history, today, new Map([[7, 60]]));
+  assert.equal(history['7'].filter(([d]) => d === today).length, 1);
 });

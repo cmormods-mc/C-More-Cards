@@ -9,7 +9,7 @@ import { Animated, Easing, Linking, Pressable, ScrollView, StyleSheet, Text, Vie
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '../../components/Icon';
 import { Button, CardArt, IconButton, Pill } from '../../components/ui';
-import { bestPrice } from '../../data/types';
+import { bestPrice, type CardRecord } from '../../data/types';
 import { formatUsd, tierFor } from '../../pricing/tiers';
 import { useAppState } from '../../state/AppState';
 import { colors } from '../../theme';
@@ -24,6 +24,14 @@ const CONFETTI = [
   { x: 128, y: 96, c: '#F472B6', r: 0 },
   { x: 80, y: 150, c: '#4ADE80', r: 12 },
 ];
+
+/** "up 12% in 30 days", falling back to the 7-day change while history is short. */
+function trendLabel(trend: CardRecord['trend']): { text: string; up: boolean } | null {
+  if (!trend) return null;
+  const [change, days] = trend.d30 != null ? [trend.d30, 30] : trend.d7 != null ? [trend.d7, 7] : [null, 0];
+  if (change == null || Math.abs(change) < 1) return null;
+  return { text: `${change > 0 ? 'up' : 'down'} ${Math.round(Math.abs(change))}% in ${days} days`, up: change > 0 };
+}
 
 export default function RevealScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -126,6 +134,9 @@ export default function RevealScreen() {
           </Text>
           <Text style={styles.meta}>
             Market price{Object.keys(card.prices).length > 1 ? ` · ${Object.entries(card.prices).sort((a, b) => b[1] - a[1])[0][0]}` : ''}
+            {trendLabel(card.trend) ? (
+              <Text style={{ color: trendLabel(card.trend)!.up ? colors.positive : colors.textSoft, fontWeight: '600' }}> · {trendLabel(card.trend)!.text}</Text>
+            ) : null}
           </Text>
           <Text style={styles.name} accessibilityRole="header">{card.name}</Text>
           <Text style={styles.set}>{[card.set, card.number, card.rarity].filter(Boolean).join(' · ')}</Text>

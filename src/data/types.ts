@@ -29,6 +29,8 @@ export interface CardRecord {
   hash: string;
   /** Market price in USD by printing variant, e.g. { Normal: 0.45, Holofoil: 12.8 }. */
   prices: Record<string, number>;
+  /** Percent change of the best price over 7 and 30 days, from the nightly job's own history. */
+  trend?: { d7: number | null; d30: number | null };
 }
 
 export interface GameIndex {

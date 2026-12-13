@@ -27,12 +27,14 @@ import {
   type TcgcsvProduct,
   type TcgcsvResponse,
 } from '../src/data/tcgcsv';
-import { GAMES, type CardRecord, type GameIndex } from '../src/data/types';
+import { GAMES, bestPrice, type CardRecord, type GameIndex } from '../src/data/types';
+import { dayNumber, recordPrices, trendFor, type PriceHistory } from '../src/data/history';
 
 const BASE = 'https://tcgcsv.com';
 const USER_AGENT = 'CardScannerIndexBuilder/0.1.0 (+https://github.com/)';
 const OUT_DIR = path.resolve('dist/index');
 const CACHE_FILE = path.resolve('.cache/hash-cache.json');
+const HISTORY_FILE = path.resolve('.cache/price-history.json');
 const REQUEST_GAP_MS = 110;
 
 type HashCache = Record<string, string>; // `${productId}:${imageUrl}` -> hash
@@ -91,6 +93,8 @@ async function main() {
   }
 
   const cache: HashCache = existsSync(CACHE_FILE) ? JSON.parse(await readFile(CACHE_FILE, 'utf8')) : {};
+  const history: PriceHistory = existsSync(HISTORY_FILE) ? JSON.parse(await readFile(HISTORY_FILE, 'utf8')) : {};
+  const today = dayNumber(sourceUpdatedAt) || dayNumber(new Date().toISOString());
   const categories = await getResults<TcgcsvCategory>(`${BASE}/tcgplayer/categories`);
 
   for (const game of GAMES) {
@@ -130,6 +134,19 @@ async function main() {
       if (todo.length) await writeFile(CACHE_FILE, JSON.stringify(cache));
       console.log(`${game.label} · ${group.name}: ${cards.length} cards so far`);
     }
+
+    // Record today's best price per card, then attach 7- and 30-day changes.
+    const todaysPrices = new Map<number, number>();
+    for (const card of cards) {
+      const price = bestPrice(card);
+      if (price != null) todaysPrices.set(card.id, price);
+    }
+    recordPrices(history, today, todaysPrices);
+    for (const card of cards) {
+      const trend = trendFor(history[String(card.id)], today);
+      if (trend.d7 != null || trend.d30 != null) card.trend = trend;
+    }
+    await writeFile(HISTORY_FILE, JSON.stringify(history));
 
     const index: GameIndex = { game: game.key, sourceUpdatedAt, builtAt: new Date().toISOString(), cards };
     await writeFile(path.join(OUT_DIR, `${game.key}.json`), JSON.stringify(index));

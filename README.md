@@ -88,7 +88,12 @@ npm run build-index -- --game riftbound --max-groups 1 --force
 - **Price:** TCGplayer **Market Price** for each printing (Normal, Foil and so
   on), which TCGplayer calculates from recent completed sales on its
   marketplace. Individual sold listings, eBay sales and per-condition prices
-  are not pulled yet.
+  are not pulled yet: no free source that permits app use offers them for
+  Riftbound.
+- **Trend:** the nightly job records each card's market price once a day
+  (`.cache/price-history.json`, kept 35 days) and adds 7- and 30-day changes
+  to the index. The reveal screen shows them, e.g. "up 12% in 30 days".
+  History starts with the first run, so trends appear after a week.
 - **Images:** TCGplayer product images, used for matching and display.
 
 Check tcgcsv.com's terms before charging for the app. For a public release
