@@ -1,4 +1,4 @@
-# C-More Cards
+# Quickdraw
 
 Point your phone at a trading card and see what it's worth in about a second.
 Supports **Pokémon**, **Magic: The Gathering** and **Riftbound**.
