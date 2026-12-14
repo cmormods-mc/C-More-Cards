@@ -119,7 +119,7 @@ export default function ScanScreen() {
         ) : !permission.granted ? (
           <View style={styles.permission}>
             <Text style={[type.heading, { textAlign: 'center' }]}>Camera access needed</Text>
-            <Text style={[type.small, { textAlign: 'center', marginTop: 8 }]}>C-More Cards uses the camera to read your cards. Photos stay on your phone.</Text>
+            <Text style={[type.small, { textAlign: 'center', marginTop: 8 }]}>Quickdraw uses the camera to read your cards. Photos stay on your phone.</Text>
             <Button label="Allow camera" onPress={requestPermission} style={{ marginTop: 20, alignSelf: 'stretch' }} />
           </View>
         ) : (

@@ -1,14 +1,14 @@
 {
   "expo": {
-    "name": "C-More Cards",
-    "slug": "c-more-cards",
+    "name": "Quickdraw",
+    "slug": "quickdraw",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.cmormods.cmorecards"
+      "bundleIdentifier": "com.cmormods.quickdraw"
     },
     "android": {
       "adaptiveIcon": {
@@ -18,12 +18,12 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.cmormods.cmorecards"
+      "package": "com.cmormods.quickdraw"
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "scheme": "cmorecards",
+    "scheme": "quickdraw",
     "backgroundColor": "#0B0C10",
     "plugins": [
       "expo-router",

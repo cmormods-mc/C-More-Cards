@@ -32,7 +32,7 @@ import { dayNumber, recordPrices, trendFor, type PriceHistory } from '../src/dat
 import { attachRiotContent, RIOT_CONTENT_PATH, RIOT_HOST, type RiotContent } from '../src/data/riot';
 
 const BASE = 'https://tcgcsv.com';
-const USER_AGENT = 'CardScannerIndexBuilder/0.1.0 (+https://github.com/)';
+const USER_AGENT = 'QuickdrawIndexBuilder/0.1.0 (+https://github.com/cmormods-mc/Quickdraw)';
 const OUT_DIR = path.resolve('dist/index');
 const CACHE_FILE = path.resolve('.cache/hash-cache.json');
 const HISTORY_FILE = path.resolve('.cache/price-history.json');
