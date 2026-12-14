@@ -62,6 +62,14 @@ Image hashes are cached between runs, so only new cards are downloaded. The
 thousands) and can take a few hours; it saves progress even if it times out,
 and the next run continues where it stopped.
 
+When TCGplayer refuses a card's 200px image, the job tries its larger sizes,
+then the publisher's art (`src/data/images.ts`). A picture that was refused is
+not asked for again for a week (`.cache/image-misses.json`). A card that still
+has no picture borrows the fingerprint of another printing of the same card
+(`hashFrom` in the index), so a scan lands on the right card and the reveal
+asks which printing it is. The run summary shows where fingerprints came from
+and lists the cards still without one.
+
 ### One-time setup
 
 1. In the repo's **Settings › Pages**, set **Source** to **GitHub Actions**.

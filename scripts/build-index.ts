@@ -30,12 +30,14 @@ import {
 import { GAMES, bestPrice, type CardRecord, type GameIndex } from '../src/data/types';
 import { dayNumber, recordPrices, trendFor, type PriceHistory } from '../src/data/history';
 import { attachRiotContent, RIOT_CONTENT_PATH, RIOT_HOST, type RiotContent } from '../src/data/riot';
+import { borrowPrintingHashes, imageCandidates, recentlyMissed, type ImageMisses, type ImageSource } from '../src/data/images';
 
 const BASE = 'https://tcgcsv.com';
 const USER_AGENT = 'QuickdrawIndexBuilder/0.1.0 (+https://github.com/cmormods-mc/Quickdraw)';
 const OUT_DIR = path.resolve('dist/index');
 const CACHE_FILE = path.resolve('.cache/hash-cache.json');
 const HISTORY_FILE = path.resolve('.cache/price-history.json');
+const MISSES_FILE = path.resolve('.cache/image-misses.json');
 const REQUEST_GAP_MS = 110;
 
 type HashCache = Record<string, string>; // `${productId}:${imageUrl}` -> hash
@@ -70,8 +72,11 @@ async function getResults<T>(url: string): Promise<T[]> {
 // skip the tcgcsv pacing and run a few at a time instead.
 const IMAGE_CONCURRENCY = 6;
 
+class RefusedError extends Error {}
+
 async function hashImage(url: string): Promise<string> {
   const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT } });
+  if (res.status === 403 || res.status === 404) throw new RefusedError(`${res.status} ${res.statusText} for ${url}`);
   if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
   const buffer = Buffer.from(await res.arrayBuffer());
   const { data, info } = await sharp(buffer)
@@ -123,9 +128,19 @@ async function main() {
 
   const cache: HashCache = existsSync(CACHE_FILE) ? JSON.parse(await readFile(CACHE_FILE, 'utf8')) : {};
   const history: PriceHistory = existsSync(HISTORY_FILE) ? JSON.parse(await readFile(HISTORY_FILE, 'utf8')) : {};
+  const misses: ImageMisses = existsSync(MISSES_FILE) ? JSON.parse(await readFile(MISSES_FILE, 'utf8')) : {};
   const today = dayNumber(sourceUpdatedAt) || dayNumber(new Date().toISOString());
   const categories = await getResults<TcgcsvCategory>(`${BASE}/tcgplayer/categories`);
-  const stats: Record<string, { cards: number; matchable: number; priced: number; officialArt: number; sets: Record<string, number> }> = {};
+  type GameStats = {
+    cards: number;
+    matchable: number;
+    priced: number;
+    officialArt: number;
+    /** Where each matchable card's fingerprint came from. */
+    hashSources: Record<ImageSource | 'other-printing', number>;
+    sets: Record<string, number>;
+  };
+  const stats: Record<string, GameStats> = {};
   const failures: { game: string; id: number; name: string; set: string; reason: string }[] = [];
 
   for (const game of GAMES) {
@@ -140,6 +155,7 @@ async function main() {
     const cards: CardRecord[] = [];
     let hashed = 0;
     const riot = game.key === 'riftbound' ? await fetchRiotContent() : null;
+    const lastErrors = new Map<number, string>();
     let riotMatched = 0;
 
     for (const group of groups) {
@@ -147,26 +163,30 @@ async function main() {
       const prices = await getResults<TcgcsvPrice>(`${BASE}/tcgplayer/${categoryId}/${group.groupId}/prices`);
       const groupCards = toCardRecords(game.key, group, products, prices);
       if (riot) riotMatched += attachRiotContent(groupCards, riot);
-      // Hash TCGplayer's image; if it has none (TCGplayer answers 403), fall
-      // back to the publisher's official art when we have it.
-      const sources = (c: CardRecord) => [c.imageUrl, c.artUrl].filter((u): u is string => !!u);
-      const cachedHash = (c: CardRecord) => sources(c).map((u) => cache[`${c.id}:${u}`]).find(Boolean);
-      const todo = groupCards.filter((c) => sources(c).length && !cachedHash(c));
+      // Try TCGplayer's image, then its larger sizes, then the publisher's
+      // art. Pictures a server refused are not asked for again for a week.
+      const cachedHash = (c: CardRecord) => imageCandidates(c).map((x) => cache[`${c.id}:${x.url}`]).find(Boolean);
+      const todo = groupCards.filter((c) => !cachedHash(c));
       for (let i = 0; i < todo.length; i += IMAGE_CONCURRENCY) {
         await Promise.all(
           todo.slice(i, i + IMAGE_CONCURRENCY).map(async (card) => {
             const errors: string[] = [];
-            for (const url of sources(card)) {
+            for (const { url } of imageCandidates(card)) {
+              if (recentlyMissed(misses, url, today)) {
+                errors.push(`refused within the last week: ${url}`);
+                continue;
+              }
               try {
                 cache[`${card.id}:${url}`] = await hashImage(url);
+                delete misses[url];
                 hashed++;
                 return;
               } catch (error) {
+                if (error instanceof RefusedError) misses[url] = today;
                 errors.push((error as Error).message);
               }
             }
-            failures.push({ game: game.key, id: card.id, name: card.name, set: card.set, reason: errors.join('; ') });
-            console.warn(`Could not hash ${card.name} (${card.id}): ${errors.join('; ')}`);
+            lastErrors.set(card.id, errors.join('; ') || 'no picture');
           }),
         );
       }
@@ -175,9 +195,27 @@ async function main() {
         cards.push(card);
       }
       // Save progress as we go so a timed-out run still keeps its hashes.
-      if (todo.length) await writeFile(CACHE_FILE, JSON.stringify(cache));
+      if (todo.length) {
+        await writeFile(CACHE_FILE, JSON.stringify(cache));
+        await writeFile(MISSES_FILE, JSON.stringify(misses));
+      }
       console.log(`${game.label} · ${group.name}: ${cards.length} cards so far`);
     }
+
+    // Cards still without a picture borrow another printing's fingerprint.
+    const hashSources: GameStats['hashSources'] = { tcgplayer: 0, 'tcgplayer-large': 0, publisher: 0, 'other-printing': 0 };
+    for (const card of cards) {
+      const hit = imageCandidates(card).find((x) => cache[`${card.id}:${x.url}`]);
+      if (hit) hashSources[hit.source]++;
+    }
+    hashSources['other-printing'] = borrowPrintingHashes(cards);
+    for (const card of cards) {
+      if (card.hash) continue;
+      const reason = lastErrors.get(card.id) ?? 'no picture and no other printing to borrow from';
+      failures.push({ game: game.key, id: card.id, name: card.name, set: card.set, reason });
+      console.warn(`No fingerprint for ${card.name} (${card.id}): ${reason}`);
+    }
+    console.log(`${game.label} fingerprints: ${JSON.stringify(hashSources)}, ${cards.filter((c) => !c.hash).length} without.`);
 
     // Record today's best price per card, then attach 7- and 30-day changes.
     const todaysPrices = new Map<number, number>();
@@ -195,6 +233,7 @@ async function main() {
     const index: GameIndex = { game: game.key, sourceUpdatedAt, builtAt: new Date().toISOString(), cards };
     await writeFile(path.join(OUT_DIR, `${game.key}.json`), JSON.stringify(index));
     await writeFile(CACHE_FILE, JSON.stringify(cache));
+    await writeFile(MISSES_FILE, JSON.stringify(misses));
     console.log(`${game.label}: ${cards.length} cards, ${hashed} new images hashed.`);
     if (riot) console.log(`${game.label}: ${riotMatched} cards matched to Riot's official content.`);
 
@@ -205,6 +244,7 @@ async function main() {
       matchable: cards.filter((c) => c.hash).length,
       priced: cards.filter((c) => Object.keys(c.prices).length).length,
       officialArt: cards.filter((c) => c.artUrl).length,
+      hashSources,
       sets: Object.fromEntries([...bySet].sort((a, b) => b[1] - a[1])),
     };
   }
@@ -212,9 +252,18 @@ async function main() {
   // A small summary next to the index files, and on the workflow run page.
   await writeFile(path.join(OUT_DIR, 'stats.json'), JSON.stringify({ sourceUpdatedAt, games: stats, unmatchable: failures }, null, 2));
   if (process.env.GITHUB_STEP_SUMMARY) {
-    const lines = ['## Card index', '', '| Game | Cards | Matchable (image hashed) | With a price | Official art | Sets |', '| --- | --- | --- | --- | --- | --- |'];
+    const lines = ['## Card index', '', '| Game | Cards | Matchable | With a price | Official art | Sets |', '| --- | --- | --- | --- | --- | --- |'];
     for (const [game, s] of Object.entries(stats)) {
       lines.push(`| ${game} | ${s.cards} | ${s.matchable} | ${s.priced} | ${s.officialArt} | ${Object.keys(s.sets).length} |`);
+    }
+    lines.push('', '### Where fingerprints came from', '', '| Game | TCGplayer 200px | TCGplayer larger size | Publisher art | Another printing | None |', '| --- | --- | --- | --- | --- | --- |');
+    for (const [game, s] of Object.entries(stats)) {
+      const h = s.hashSources;
+      lines.push(`| ${game} | ${h.tcgplayer} | ${h['tcgplayer-large']} | ${h.publisher} | ${h['other-printing']} | ${s.cards - s.matchable} |`);
+    }
+    if (failures.length) {
+      lines.push('', `### Still without a fingerprint (${failures.length})`, '', '| Game | Card | Set |', '| --- | --- | --- |');
+      for (const f of failures.slice(0, 200)) lines.push(`| ${f.game} | ${f.name} | ${f.set} |`);
     }
     for (const [game, s] of Object.entries(stats)) {
       lines.push('', `### ${game} by set`, '', '| Set | Cards |', '| --- | --- |');

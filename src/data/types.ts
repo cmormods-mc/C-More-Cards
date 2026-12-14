@@ -34,6 +34,12 @@ export interface CardRecord {
   artist?: string;
   /** Official card name from the publisher's API, when it differs from TCGplayer's listing name. */
   officialName?: string;
+  /**
+   * Set when this card had no image of its own and `hash` was copied from
+   * another printing of the same card (that card's id). Such cards score the
+   * same as the printing they borrowed from, so the reveal asks which it is.
+   */
+  hashFrom?: number;
   /** Percent change of the best price over 7 and 30 days, from the nightly job's own history. */
   trend?: { d7: number | null; d30: number | null };
 }
