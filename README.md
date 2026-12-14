@@ -71,7 +71,7 @@ and the next run continues where it stopped.
    every game. Each run publishes only what it built, so a single-game run
    replaces the other games' files until the next nightly (all-games) run.
 3. `app.json` already points `expo.extra.indexBaseUrl` at
-   `https://cmormods-mc.github.io/C-More-Cards`. Change it if you host the
+   `https://cmormods-mc.github.io/Quickdraw`. Change it if you host the
    files elsewhere.
 
 Try the builder locally with a small sample:
