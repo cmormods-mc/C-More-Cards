@@ -11,7 +11,8 @@ import { loadCards } from '../../data/catalog';
 import type { CardRecord } from '../../data/types';
 import { readPhoto } from '../../recognition/capture';
 import { frameInPhoto, guideFrameInView } from '../../recognition/frame';
-import { MAX_SEARCH_DISTANCE, searchPhoto } from '../../recognition/search';
+import { searchPhoto } from '../../recognition/search';
+import { decide, MAX_ACCEPT_DISTANCE } from '../../recognition/accept';
 import { closePrintings } from '../../recognition/printings';
 import { formatUsd } from '../../pricing/tiers';
 import { FREE_SCANS_PER_DAY, useAppState } from '../../state/AppState';
@@ -67,16 +68,19 @@ export default function ScanScreen() {
       const started = Date.now();
       // Ask for a few extra so other printings of the best card are included.
       const closest = searchPhoto(framed, cards, 12, Infinity);
+      const decision = decide(closest);
       if (__DEV__) {
-        console.log(`[scan] ${cards.length} cards, ${Date.now() - started} ms, closest: ${closest.slice(0, 4).map((m) => `${m.card.name} (${m.distance})`).join(' | ')}`);
+        console.log(
+          `[scan] ${cards.length} cards, ${Date.now() - started} ms, ${decision.accepted ? 'ACCEPTED' : 'no match'} (gap ${decision.gap}), closest: ${closest.slice(0, 4).map((m) => `${m.card.name} (${m.distance})`).join(' | ')}`,
+        );
       }
-      if (!closest.length || closest[0].distance > MAX_SEARCH_DISTANCE) {
+      if (!decision.accepted) {
         setStatus('nomatch');
         return;
       }
-      // Best match and its close printings first, then other accepted matches.
+      // Best match and its close printings first, then the next few cards for "Not this card?".
       const printings = closePrintings(closest);
-      const others = closest.filter((m) => m.distance <= MAX_SEARCH_DISTANCE && !printings.includes(m)).slice(0, 3);
+      const others = closest.filter((m) => m.distance <= MAX_ACCEPT_DISTANCE && !printings.includes(m)).slice(0, 3);
       const matches = [...printings, ...others];
       app.setLastMatches(matches);
       if (app.session) app.logToSession(matches[0].card);
