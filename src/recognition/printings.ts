@@ -46,3 +46,13 @@ export function closePrintings(matches: readonly Match[], margin = PRINTING_MARG
   });
   return [best, ...others];
 }
+
+/**
+ * Name to show for a card: the publisher's official name when the index has
+ * it, keeping TCGplayer's printing tags, e.g. "Ivern, Green Father (Signature)".
+ */
+export function displayName(card: { name: string; officialName?: string }): string {
+  if (!card.officialName) return card.name;
+  const label = printingLabel(card.name);
+  return label === 'Regular' ? card.officialName : `${card.officialName} (${label.replace(/ · /g, ') (')})`;
+}

@@ -9,9 +9,9 @@ import { Animated, Easing, Linking, Pressable, ScrollView, StyleSheet, Text, Vie
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '../../components/Icon';
 import { Button, CardArt, IconButton, Pill } from '../../components/ui';
-import { bestPrice, type CardRecord } from '../../data/types';
+import { bestPrice, displayImage, type CardRecord } from '../../data/types';
 import { formatUsd, tierFor } from '../../pricing/tiers';
-import { closePrintings, printingLabel } from '../../recognition/printings';
+import { closePrintings, displayName, printingLabel } from '../../recognition/printings';
 import { useAppState } from '../../state/AppState';
 import { colors } from '../../theme';
 
@@ -121,7 +121,7 @@ export default function RevealScreen() {
               ))
             : null}
           <View style={{ transform: [{ rotate: loud ? '-3deg' : '0deg' }], opacity: tier.key === 'bulk' ? 0.9 : 1 }}>
-            <CardArt uri={card.imageUrl} width={cardWidth} glow={tier.key === 'bulk' ? undefined : tier.color} />
+            <CardArt uri={displayImage(card)} width={cardWidth} glow={tier.key === 'bulk' ? undefined : tier.color} />
             {loud && motion ? (
               <Animated.View
                 pointerEvents="none"
@@ -144,7 +144,7 @@ export default function RevealScreen() {
               <Text style={{ color: trendLabel(card.trend)!.up ? colors.positive : colors.textSoft, fontWeight: '600' }}> · {trendLabel(card.trend)!.text}</Text>
             ) : null}
           </Text>
-          <Text style={styles.name} accessibilityRole="header">{card.name}</Text>
+          <Text style={styles.name} accessibilityRole="header">{displayName(card)}</Text>
           <Text style={styles.set}>{[card.set, card.number, card.rarity].filter(Boolean).join(' · ')}</Text>
           {printings.length > 1 ? (
             <View style={styles.printings} accessibilityRole="radiogroup" accessibilityLabel="Which printing is it?">
@@ -188,9 +188,9 @@ export default function RevealScreen() {
           {showAlternatives
             ? alternatives.map((alt) => (
                 <Pressable key={alt.card.id} accessibilityRole="button" onPress={() => router.replace(`/reveal/${alt.card.id}`)} style={styles.altRow}>
-                  <CardArt uri={alt.card.imageUrl} width={32} />
+                  <CardArt uri={displayImage(alt.card)} width={32} />
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: colors.text, fontWeight: '600' }}>{alt.card.name}</Text>
+                    <Text style={{ color: colors.text, fontWeight: '600' }}>{displayName(alt.card)}</Text>
                     <Text style={{ color: colors.textMuted, fontSize: 12 }}>{alt.card.set}</Text>
                   </View>
                   <Text style={{ color: colors.text, fontWeight: '700' }}>{bestPrice(alt.card) == null ? '—' : formatUsd(bestPrice(alt.card)!)}</Text>

@@ -7,6 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '../../components/Icon';
 import { Button, CardArt } from '../../components/ui';
 import { formatUsd, tierFor } from '../../pricing/tiers';
+import { displayImage } from '../../data/types';
+import { displayName } from '../../recognition/printings';
 import { useAppState, type SessionScan } from '../../state/AppState';
 import { colors, radius, type } from '../../theme';
 
@@ -87,9 +89,9 @@ export default function ShowModeScreen() {
           const tier = tierFor(item.price);
           return (
             <View style={[styles.row, index === 0 && tier.key === 'big' && styles.rowHighlight]}>
-              <CardArt uri={item.card.imageUrl} width={36} />
+              <CardArt uri={displayImage(item.card)} width={36} />
               <View style={{ flex: 1 }}>
-                <Text style={{ color: colors.text, fontSize: 14, fontWeight: '600' }}>{item.card.name}</Text>
+                <Text style={{ color: colors.text, fontSize: 14, fontWeight: '600' }}>{displayName(item.card)}</Text>
                 <Text style={type.small}>{[item.card.set, item.card.number].filter(Boolean).join(' ')}</Text>
               </View>
               <View style={{ alignItems: 'flex-end' }}>

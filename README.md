@@ -97,6 +97,18 @@ npm run build-index -- --game riftbound --max-groups 1 --force
   History starts with the first run, so trends appear after a week.
 - **Images:** TCGplayer product images, used for matching and display.
 
+### Riot's official Riftbound data (optional)
+
+With a `RIOT_API_KEY` secret set (repo **Settings › Secrets and variables ›
+Actions**), the nightly job also calls Riot's `riftbound-content-v1` API
+(`/riftbound/content/v1/contents`). Cards are matched by set name and
+collector number, and the app then shows Riot's official name and art.
+Riot's art also fingerprints cards that have no TCGplayer image. Without the
+key, or when it has expired, the job logs a warning and carries on.
+
+Riot development keys expire every 24 hours, so they're only good for a
+test run. The nightly job needs an approved personal or production key.
+
 Check tcgcsv.com's terms before charging for the app. For a public release
 that shows Riftbound cards, Riot's developer policy requires an approved Riot
 API key and Riftbound art from the Riot API rather than other sources.

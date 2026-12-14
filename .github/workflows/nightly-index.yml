@@ -51,6 +51,8 @@ jobs:
       - name: Build index
         env:
           GAME: ${{ github.event.inputs.game || 'all' }}
+          # Optional. Riot's official Riftbound names and art; the build works without it.
+          RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
         run: |
           if [ "$GAME" = "all" ]; then
             npx tsx scripts/build-index.ts --force

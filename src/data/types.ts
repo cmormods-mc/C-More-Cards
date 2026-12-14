@@ -29,6 +29,11 @@ export interface CardRecord {
   hash: string;
   /** Market price in USD by printing variant, e.g. { Normal: 0.45, Holofoil: 12.8 }. */
   prices: Record<string, number>;
+  /** Official art from the game publisher's API (Riftbound: Riot), shown instead of `imageUrl` when present. */
+  artUrl?: string;
+  artist?: string;
+  /** Official card name from the publisher's API, when it differs from TCGplayer's listing name. */
+  officialName?: string;
   /** Percent change of the best price over 7 and 30 days, from the nightly job's own history. */
   trend?: { d7: number | null; d30: number | null };
 }
@@ -45,4 +50,9 @@ export interface GameIndex {
 export function bestPrice(card: Pick<CardRecord, 'prices'>): number | null {
   const values = Object.values(card.prices).filter((v) => Number.isFinite(v));
   return values.length ? Math.max(...values) : null;
+}
+
+/** The picture to show for a card: the publisher's official art when the index has it. */
+export function displayImage(card: Pick<CardRecord, 'artUrl' | 'imageUrl'>): string {
+  return card.artUrl || card.imageUrl;
 }

@@ -29,6 +29,7 @@ import {
 } from '../src/data/tcgcsv';
 import { GAMES, bestPrice, type CardRecord, type GameIndex } from '../src/data/types';
 import { dayNumber, recordPrices, trendFor, type PriceHistory } from '../src/data/history';
+import { attachRiotContent, RIOT_CONTENT_PATH, RIOT_HOST, type RiotContent } from '../src/data/riot';
 
 const BASE = 'https://tcgcsv.com';
 const USER_AGENT = 'CardScannerIndexBuilder/0.1.0 (+https://github.com/)';
@@ -81,6 +82,34 @@ async function hashImage(url: string): Promise<string> {
   return dhashFromGray(new Uint8Array(data), info.width, info.height);
 }
 
+/**
+ * Riot's official Riftbound content. Needs RIOT_API_KEY (a GitHub Actions
+ * secret). Returns null, and the index is built without it, when the key is
+ * missing, expired or not approved for Riftbound.
+ */
+async function fetchRiotContent(): Promise<RiotContent | null> {
+  const key = process.env.RIOT_API_KEY;
+  if (!key) {
+    console.log('RIOT_API_KEY not set; building Riftbound without official Riot content.');
+    return null;
+  }
+  try {
+    const res = await fetch(`${RIOT_HOST}${RIOT_CONTENT_PATH}`, { headers: { 'X-Riot-Token': key, 'User-Agent': USER_AGENT } });
+    if (!res.ok) {
+      const hint = res.status === 401 || res.status === 403 ? ' (key expired, revoked or not approved for Riftbound)' : '';
+      console.warn(`Riot content request failed: ${res.status} ${res.statusText}${hint}. Continuing without it.`);
+      return null;
+    }
+    const content = (await res.json()) as RiotContent;
+    const count = (content.sets ?? []).reduce((n, s) => n + (s.cards?.length ?? 0), 0);
+    console.log(`Riot content ${content.version ?? ''} (${content.lastUpdated ?? 'unknown date'}): ${content.sets?.length ?? 0} sets, ${count} cards.`);
+    return content;
+  } catch (error) {
+    console.warn(`Riot content request failed: ${(error as Error).message}. Continuing without it.`);
+    return null;
+  }
+}
+
 async function main() {
   await mkdir(OUT_DIR, { recursive: true });
   await mkdir(path.dirname(CACHE_FILE), { recursive: true });
@@ -96,7 +125,8 @@ async function main() {
   const history: PriceHistory = existsSync(HISTORY_FILE) ? JSON.parse(await readFile(HISTORY_FILE, 'utf8')) : {};
   const today = dayNumber(sourceUpdatedAt) || dayNumber(new Date().toISOString());
   const categories = await getResults<TcgcsvCategory>(`${BASE}/tcgplayer/categories`);
-  const stats: Record<string, { cards: number; matchable: number; priced: number; sets: Record<string, number> }> = {};
+  const stats: Record<string, { cards: number; matchable: number; priced: number; officialArt: number; sets: Record<string, number> }> = {};
+  const failures: { game: string; id: number; name: string; set: string; reason: string }[] = [];
 
   for (const game of GAMES) {
     if (onlyGame && game.key !== onlyGame) continue;
@@ -109,26 +139,39 @@ async function main() {
     const groups = (await getResults<TcgcsvGroup>(`${BASE}/tcgplayer/${categoryId}/groups`)).slice(0, maxGroups);
     const cards: CardRecord[] = [];
     let hashed = 0;
+    const riot = game.key === 'riftbound' ? await fetchRiotContent() : null;
+    let riotMatched = 0;
 
     for (const group of groups) {
       const products = await getResults<TcgcsvProduct>(`${BASE}/tcgplayer/${categoryId}/${group.groupId}/products`);
       const prices = await getResults<TcgcsvPrice>(`${BASE}/tcgplayer/${categoryId}/${group.groupId}/prices`);
       const groupCards = toCardRecords(game.key, group, products, prices);
-      const todo = groupCards.filter((c) => c.imageUrl && !cache[`${c.id}:${c.imageUrl}`]);
+      if (riot) riotMatched += attachRiotContent(groupCards, riot);
+      // Hash TCGplayer's image; if it has none (TCGplayer answers 403), fall
+      // back to the publisher's official art when we have it.
+      const sources = (c: CardRecord) => [c.imageUrl, c.artUrl].filter((u): u is string => !!u);
+      const cachedHash = (c: CardRecord) => sources(c).map((u) => cache[`${c.id}:${u}`]).find(Boolean);
+      const todo = groupCards.filter((c) => sources(c).length && !cachedHash(c));
       for (let i = 0; i < todo.length; i += IMAGE_CONCURRENCY) {
         await Promise.all(
           todo.slice(i, i + IMAGE_CONCURRENCY).map(async (card) => {
-            try {
-              cache[`${card.id}:${card.imageUrl}`] = await hashImage(card.imageUrl);
-              hashed++;
-            } catch (error) {
-              console.warn(`Could not hash ${card.name} (${card.id}): ${(error as Error).message}`);
+            const errors: string[] = [];
+            for (const url of sources(card)) {
+              try {
+                cache[`${card.id}:${url}`] = await hashImage(url);
+                hashed++;
+                return;
+              } catch (error) {
+                errors.push((error as Error).message);
+              }
             }
+            failures.push({ game: game.key, id: card.id, name: card.name, set: card.set, reason: errors.join('; ') });
+            console.warn(`Could not hash ${card.name} (${card.id}): ${errors.join('; ')}`);
           }),
         );
       }
       for (const card of groupCards) {
-        card.hash = cache[`${card.id}:${card.imageUrl}`] ?? '';
+        card.hash = cachedHash(card) ?? '';
         cards.push(card);
       }
       // Save progress as we go so a timed-out run still keeps its hashes.
@@ -153,6 +196,7 @@ async function main() {
     await writeFile(path.join(OUT_DIR, `${game.key}.json`), JSON.stringify(index));
     await writeFile(CACHE_FILE, JSON.stringify(cache));
     console.log(`${game.label}: ${cards.length} cards, ${hashed} new images hashed.`);
+    if (riot) console.log(`${game.label}: ${riotMatched} cards matched to Riot's official content.`);
 
     const bySet = new Map<string, number>();
     for (const card of cards) bySet.set(card.set, (bySet.get(card.set) ?? 0) + 1);
@@ -160,16 +204,17 @@ async function main() {
       cards: cards.length,
       matchable: cards.filter((c) => c.hash).length,
       priced: cards.filter((c) => Object.keys(c.prices).length).length,
+      officialArt: cards.filter((c) => c.artUrl).length,
       sets: Object.fromEntries([...bySet].sort((a, b) => b[1] - a[1])),
     };
   }
 
   // A small summary next to the index files, and on the workflow run page.
-  await writeFile(path.join(OUT_DIR, 'stats.json'), JSON.stringify({ sourceUpdatedAt, games: stats }, null, 2));
+  await writeFile(path.join(OUT_DIR, 'stats.json'), JSON.stringify({ sourceUpdatedAt, games: stats, unmatchable: failures }, null, 2));
   if (process.env.GITHUB_STEP_SUMMARY) {
-    const lines = ['## Card index', '', '| Game | Cards | Matchable (image hashed) | With a price | Sets |', '| --- | --- | --- | --- | --- |'];
+    const lines = ['## Card index', '', '| Game | Cards | Matchable (image hashed) | With a price | Official art | Sets |', '| --- | --- | --- | --- | --- | --- |'];
     for (const [game, s] of Object.entries(stats)) {
-      lines.push(`| ${game} | ${s.cards} | ${s.matchable} | ${s.priced} | ${Object.keys(s.sets).length} |`);
+      lines.push(`| ${game} | ${s.cards} | ${s.matchable} | ${s.priced} | ${s.officialArt} | ${Object.keys(s.sets).length} |`);
     }
     for (const [game, s] of Object.entries(stats)) {
       lines.push('', `### ${game} by set`, '', '| Set | Cards |', '| --- | --- |');

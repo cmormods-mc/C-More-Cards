@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CardArt } from '../../components/ui';
-import { bestPrice, GAMES, type GameKey } from '../../data/types';
+import { bestPrice, displayImage, GAMES, type GameKey } from '../../data/types';
+import { displayName } from '../../recognition/printings';
 import { formatUsd, tierFor } from '../../pricing/tiers';
 import { useAppState } from '../../state/AppState';
 import { colors, radius, type } from '../../theme';
@@ -39,10 +40,10 @@ export default function CollectionScreen() {
 
       {best && bestPrice(best) ? (
         <View style={styles.best}>
-          <CardArt uri={best.imageUrl} width={38} />
+          <CardArt uri={displayImage(best)} width={38} />
           <View style={{ flex: 1 }}>
             <Text style={styles.bestLabel}>BEST PULL</Text>
-            <Text style={{ color: colors.text, fontSize: 15, fontWeight: '600' }}>{best.name}</Text>
+            <Text style={{ color: colors.text, fontSize: 15, fontWeight: '600' }}>{displayName(best)}</Text>
             <Text style={type.small}>{[best.set, best.number].filter(Boolean).join(' ')}</Text>
           </View>
           <Text style={{ color: colors.accent, fontSize: 20, fontWeight: '700' }}>{formatUsd(bestPrice(best)!)}</Text>
@@ -75,7 +76,7 @@ export default function CollectionScreen() {
           const tier = tierFor(price);
           return (
             <View style={{ flex: 1 / 3 }}>
-              <CardArt uri={item.imageUrl} width={104} glow={tier.key === 'hit' || tier.key === 'big' ? tier.color : undefined} />
+              <CardArt uri={displayImage(item)} width={104} glow={tier.key === 'hit' || tier.key === 'big' ? tier.color : undefined} />
               <Text style={{ color: colors.text, fontSize: 12, fontWeight: '600', marginTop: 5 }}>{price == null ? '—' : formatUsd(price)}</Text>
             </View>
           );
